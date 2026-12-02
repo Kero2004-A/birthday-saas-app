@@ -490,12 +490,12 @@ export default function AdminForm({
         return;
       }
       const reasons: Record<string, string> = {
-        supabase_not_configured: "Supabase isn't set up on this server yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+        database_not_configured: "The database isn't set up on this server yet. Add DATABASE_URL, then restart.",
         admin_key_not_set: "Set ADMIN_KEY on the server first. Without it, nobody is allowed to create links.",
         admin_key_required: "The admin key is missing or wrong.",
         too_large: "This is too much text for one link. Shorten the letter or the captions.",
         bad_request: "The server couldn't read the form. Reload the page and try again.",
-        save_failed: "The server couldn't save the page. Check the Supabase table and keys, then try again.",
+        save_failed: "The server couldn't save the page. Check that DATABASE_URL is correct and the database is reachable, then try again.",
       };
       setCreateError(reasons[json.error ?? ""] ?? "Couldn't create the link. Try again.");
     } catch {

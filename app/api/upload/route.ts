@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { keyAllowed } from "@/lib/adminAuth";
-import { MEDIA_BUCKET, supabase, supabaseConfigured } from "@/lib/supabase";
-import { KINDS, MB, MIME, UPLOAD_DIR, uploadsEnabled } from "@/lib/uploads";
+import { KINDS, MB, UPLOAD_DIR, uploadsEnabled } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -35,17 +34,6 @@ export async function POST(req: Request) {
 
   const name = `${randomUUID()}.${ext}`;
   const bytes = Buffer.from(await file.arrayBuffer());
-
-  if (supabaseConfigured()) {
-    const { error } = await supabase()
-      .storage.from(MEDIA_BUCKET)
-      .upload(name, bytes, { contentType: MIME[ext], cacheControl: "31536000", upsert: false });
-    if (error) {
-      console.error("Supabase upload failed:", error.message);
-      return json({ error: "upload_failed" }, 500);
-    }
-    return json({ url: supabase().storage.from(MEDIA_BUCKET).getPublicUrl(name).data.publicUrl });
-  }
 
   try {
     await mkdir(UPLOAD_DIR, { recursive: true });

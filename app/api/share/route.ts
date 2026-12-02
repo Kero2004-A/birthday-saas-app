@@ -1,6 +1,6 @@
 import { keyAllowed } from "@/lib/adminAuth";
 import { parseShareBody, saveShare } from "@/lib/shareStore";
-import { supabaseConfigured } from "@/lib/supabase";
+import { dbConfigured } from "@/lib/db";
 
 export const runtime = "nodejs";
 
@@ -12,7 +12,7 @@ const json = (body: object, status = 200) =>
  * { id }, and the finished link is <site>/b/<id>.
  */
 export async function POST(req: Request) {
-  if (!supabaseConfigured()) return json({ error: "supabase_not_configured" }, 501);
+  if (!dbConfigured()) return json({ error: "database_not_configured" }, 501);
   // On a public server nobody may create pages unless an ADMIN_KEY protects the form.
   if (process.env.NODE_ENV === "production" && !process.env.ADMIN_KEY) return json({ error: "admin_key_not_set" }, 501);
   if (!keyAllowed(req)) return json({ error: "admin_key_required" }, 401);
