@@ -1,8 +1,7 @@
 /**
  * Shared settings for the optional upload API (app/api/upload and app/api/files).
  *
- * When Supabase is configured, uploads go to Supabase Storage and the public URL is used.
- * Otherwise they save files into the `uploads/` folder next to the app and serve them back from
+ * Uploads save files into the `uploads/` folder next to the app and serve them back from
  * /api/files/<random-id>.<ext>. That needs a server with a disk that keeps its files
  * (your own computer, a VPS, Railway/Render with a volume). Hosts like Vercel have no
  * writable disk, so there you paste links instead.
@@ -15,7 +14,6 @@
  *   UPLOAD_DIR=/data      where to keep the files (default: ./uploads)
  */
 import path from "node:path";
-import { supabaseConfigured } from "./supabase";
 
 export const MB = 1024 * 1024;
 
@@ -52,6 +50,5 @@ export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "up
 export function uploadsEnabled(): boolean {
   if (process.env.NODE_ENV !== "production") return true;
   if (!process.env.ADMIN_KEY) return false;
-  // Supabase Storage needs no disk, so it is safe on Vercel too. The local disk still needs ENABLE_UPLOADS.
-  return supabaseConfigured() || process.env.ENABLE_UPLOADS === "true";
+  return process.env.ENABLE_UPLOADS === "true";
 }

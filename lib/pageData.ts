@@ -1,7 +1,7 @@
 /**
  * Server-only. Decides what the landing page shows.
  *
- *   • Opened as /b/<id> (made by /admin)             -> everything comes from the Supabase row.
+ *   • Opened as /b/<id> (made by /admin)             -> everything comes from the database row.
  *   • Opened with old link parameters (?name=…, ?z=…) -> everything comes from the link, still supported.
  *   • Opened plain (just "/")                       -> the demo from lib/config.ts,
  *                                                      public/memories and content/letter.md.

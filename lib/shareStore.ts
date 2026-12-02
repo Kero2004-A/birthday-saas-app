@@ -1,5 +1,5 @@
 /**
- * Server-only. Saves a birthday page in Supabase and reads it back by its short id.
+ * Server-only. Saves a birthday page in Postgres and reads it back by its short id.
  *
  * The row holds the same compact JSON the old `?z=` link used (see toCompactJson in share.ts),
  * and it goes through decodeShare() both when saving and when loading, so the same cleaning
@@ -7,12 +7,11 @@
  */
 import { randomInt } from "node:crypto";
 import { decodeShare, paramsFromCompactJson, toCompactJson, type ShareData } from "./share";
-import { supabase } from "./supabase";
+import { db, ensureSchema } from "./db";
 
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const ID_LENGTH = 8; // 62^8 is about 2 x 10^14 combinations, so ids can't be guessed.
 export const ID_PATTERN = /^[0-9A-Za-z]{6,32}$/;
-const TABLE = "birthdays";
 
 function newId(): string {
   let id = "";
@@ -27,21 +26,22 @@ export function parseShareBody(text: string): ShareData | null {
 }
 
 export async function saveShare(data: ShareData): Promise<string> {
-  const row = JSON.parse(toCompactJson(data)) as Record<string, unknown>;
+  await ensureSchema();
+  const row = toCompactJson(data); // a JSON string, stored as jsonb
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = newId();
-    const { error } = await supabase().from(TABLE).insert({ id, data: row });
-    if (!error) return id;
-    if (error.code !== "23505") throw new Error(error.message); // 23505 = id already taken, try another
+    // "on conflict do nothing" = the id was already taken: no row is added, so we try another id.
+    const res = await db().query("insert into birthdays (id, data) values ($1, $2::jsonb) on conflict (id) do nothing", [id, row]);
+    if (res.rowCount === 1) return id;
   }
   throw new Error("Could not find a free id.");
 }
 
-/** null = no such page (or the id is malformed). Throws if Supabase itself fails. */
+/** null = no such page (or the id is malformed). Throws if the database itself fails. */
 export async function loadShare(id: string): Promise<ShareData | null> {
   if (!ID_PATTERN.test(id)) return null;
-  const { data, error } = await supabase().from(TABLE).select("data").eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-  return parseShareBody(JSON.stringify(data.data));
+  await ensureSchema();
+  const res = await db().query("select data from birthdays where id = $1", [id]);
+  if (res.rows.length === 0) return null;
+  return parseShareBody(JSON.stringify(res.rows[0].data));
 }

@@ -7,7 +7,7 @@
 <p align="center">
   <img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
-  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white">
   <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white">
   <img alt="GSAP" src="https://img.shields.io/badge/GSAP-88CE02?logo=greensock&logoColor=black">
   <img alt="English and Arabic" src="https://img.shields.io/badge/EN%20%7C%20%D8%B9%D8%B1%D8%A8%D9%8A-RTL%20ready-ff7b9c">
@@ -76,24 +76,24 @@ A birthday page holds personal things, so privacy comes first.
 This project is small on purpose, so the engineering is easy to read.
 
 <p align="center">
-  <img src="docs/how-it-works.svg" alt="How it works: fill in the form, saved privately in Supabase, one short link, the surprise" width="100%">
+  <img src="docs/how-it-works.svg" alt="How it works: fill in the form, saved privately in Postgres, one short link, the surprise" width="100%">
 </p>
 
 **What I built and why**
 
 | Area | What it does |
 | --- | --- |
-| **Short, private links** | Pages are stored as rows in Supabase Postgres and served at `/b/<id>`. IDs are 8 random characters from a cryptographic source (about 2 × 10¹⁴ combinations), with automatic retry on collision. Replaced an earlier design that packed everything into a very long URL. |
-| **Database security** | Row Level Security is on with no public policies, so the public key can't read or write anything. Only the server, using the service-role key, touches the data, and that key never reaches the browser. |
+| **Short, private links** | Pages are stored as rows in PostgreSQL (the table creates itself on first use) and served at `/b/<id>`. IDs are 8 random characters from a cryptographic source (about 2 × 10¹⁴ combinations), with automatic retry on collision. Replaced an earlier design that packed everything into a very long URL. |
+| **Database security** | Only the server talks to the database, using a connection string that never reaches the browser. Every query is parameterised, so user text can never become SQL. |
 | **Input safety** | Everything is cleaned on the way in and again on the way out: length limits, an allow-list for link types (only `https`, `http` or local paths), age bounds, and a request size cap. |
-| **Safe uploads** | Allow-listed file types and sizes, server-chosen random file names, the content type is never taken from the browser, and SVG uploads are refused. Files go to Supabase Storage, so they work on serverless hosting. |
+| **Safe uploads** | Allow-listed file types and sizes, server-chosen random file names, the content type is never taken from the browser, and SVG uploads are refused. Uploads are off in production unless explicitly enabled and protected by the admin key, so a public server can never be filled up by strangers. |
 | **Admin protection** | A secret key checked with a constant-time comparison. A public server refuses to create pages at all unless the key is set. |
 | **Backwards compatibility** | The older long-URL formats still open, so nothing already sent breaks. |
 | **Internationalisation** | Arabic and Latin letters are counted per text block to set `lang` and `dir` automatically, and the creator can override the language and the direction independently. Layout uses logical CSS properties, and animations flip in right-to-left. |
 | **Motion and accessibility** | GSAP timelines and scroll animations, with `prefers-reduced-motion` respected and scrolling gated behind the candle moment. |
 | **Metadata** | Per-page titles and link previews, set on the server with one cached database read per request. |
 
-**Stack:** Next.js 15 (App Router, server components, route handlers), TypeScript, Supabase (Postgres and Storage), Tailwind CSS 4, GSAP.
+**Stack:** Next.js 15 (App Router, server components, route handlers), TypeScript, PostgreSQL (`pg`), Tailwind CSS 4, GSAP.
 
 **Code worth a look**
 
@@ -102,7 +102,8 @@ This project is small on purpose, so the engineering is easy to read.
 - `app/api/share/route.ts` and `app/api/upload/route.ts`: protected endpoints
 - `app/b/[id]/page.tsx`: the short-link page and its metadata
 - `lib/direction.ts` and `lib/i18n.ts`: automatic language and direction
-- `supabase/schema.sql`: the table, security rules and storage bucket
+- `lib/db.ts`: the Postgres connection and automatic table creation
+- `db/schema.sql`: the table, for reference
 
 ---
 
