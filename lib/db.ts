@@ -33,7 +33,7 @@ export function db(): Pool {
   return pool;
 }
 
-/** Creates the table the first time it is needed. Safe to call on every request. */
+/** Creates the tables the first time they are needed. Safe to call on every request. */
 export function ensureSchema(): Promise<void> {
   const existing = g.__birthdayReady;
   if (existing) return existing;
@@ -43,6 +43,12 @@ export function ensureSchema(): Promise<void> {
          id         text primary key check (id ~ '^[0-9A-Za-z]{6,32}$'),
          data       jsonb not null,
          created_at timestamptz not null default now()
+       );
+       create table if not exists uploads (
+         name         text primary key,
+         content_type text not null,
+         data         bytea not null,
+         created_at   timestamptz not null default now()
        )`,
     )
     .then(() => undefined)

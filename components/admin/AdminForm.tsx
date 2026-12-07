@@ -279,6 +279,36 @@ function Field({
   );
 }
 
+/** Vercel only accepts requests up to ~4.5 MB, so every upload has to stay under this (keep in sync with lib/uploads.ts). */
+const MAX_UPLOAD_MB = 4;
+
+/**
+ * Shrinks a photo in the browser so it fits the upload limit: at most 1920 px on the long side, saved as JPEG.
+ * GIFs (they would stop moving), small photos and anything the browser can't decode are sent as they are.
+ */
+async function shrinkPhoto(file: File): Promise<File> {
+  const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+  if (ext === "gif" || file.size <= 1024 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.fillStyle = "#ffffff"; // JPEG has no transparency
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "") || "photo"}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 /** A "Upload" button that sends one file to /api/upload and hands back its link. */
 function UploadButton({
   kind,
@@ -298,9 +328,19 @@ function UploadButton({
     setBusy(true);
     onMessage("");
     try {
+      const toSend = kind === "image" ? await shrinkPhoto(file) : file;
+      if (toSend.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        const mb = (toSend.size / (1024 * 1024)).toFixed(1);
+        onMessage(
+          kind === "audio"
+            ? `That song is ${mb} MB and the limit is ${MAX_UPLOAD_MB} MB (about 4 minutes of MP3). Use a shorter or smaller file, or paste a link instead.`
+            : `That photo is still ${mb} MB after shrinking, and the limit is ${MAX_UPLOAD_MB} MB. Use a smaller one, or paste a link instead.`,
+        );
+        return;
+      }
       const body = new FormData();
       body.set("kind", kind);
-      body.set("file", file);
+      body.set("file", toSend);
       const res = await fetch("/api/upload", {
         method: "POST",
         body,
@@ -311,13 +351,13 @@ function UploadButton({
         onUploaded(json.url);
         return;
       }
+      if (res.status === 413 && !json.error) json.error = "too_large"; // Vercel's own size limit answers without JSON
       const reasons: Record<string, string> = {
-        uploads_disabled: "Uploads are switched off on this server. Paste a link instead.",
+        uploads_disabled: "Uploads are switched off on this server (it needs DATABASE_URL and ADMIN_KEY). Paste a link instead.",
         admin_key_required: "The upload key is missing or wrong.",
         bad_type: `That file type isn't allowed. Use: ${(json.allowed ?? []).join(", ")}.`,
         too_large: `That file is too large${json.maxMb ? ` (max ${json.maxMb} MB)` : ""}.`,
-        upload_failed:
-          "The server couldn't save the file. Hosts without a writable disk (like Vercel) can't store uploads, so paste a link instead.",
+        upload_failed: "The server couldn't save the file. Try again, or paste a link instead.",
       };
       onMessage(reasons[json.error ?? ""] ?? "The upload didn't work. Paste a link instead.");
     } catch {
@@ -650,7 +690,7 @@ export default function AdminForm({
             )}
             {!uploads && (
               <p className="text-xs text-cream/45">
-                File uploads are switched off on this server. To turn them on, set ENABLE_UPLOADS=true (see README).
+                File uploads are switched off on this server. To turn them on, set DATABASE_URL and ADMIN_KEY (see README).
               </p>
             )}
           </Card>

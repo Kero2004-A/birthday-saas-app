@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { keyAllowed } from "@/lib/adminAuth";
-import { KINDS, MB, UPLOAD_DIR, uploadsEnabled } from "@/lib/uploads";
+import { db, ensureSchema } from "@/lib/db";
+import { KINDS, MAX_FILE_BYTES, MB, uploadsEnabled } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -13,8 +12,10 @@ export async function POST(req: Request) {
   if (!uploadsEnabled()) return json({ error: "uploads_disabled" }, 501);
   if (!keyAllowed(req)) return json({ error: "admin_key_required" }, 401);
 
-  // Refuse huge bodies before reading them.
-  if (Number(req.headers.get("content-length") ?? 0) > 16 * MB) return json({ error: "too_large" }, 413);
+  // Refuse huge bodies before reading them (the extra 512 KB covers the form's own framing).
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE_BYTES + 512 * 1024) {
+    return json({ error: "too_large", maxMb: MAX_FILE_BYTES / MB }, 413);
+  }
 
   let form: FormData;
   try {
@@ -36,10 +37,14 @@ export async function POST(req: Request) {
   const bytes = Buffer.from(await file.arrayBuffer());
 
   try {
-    await mkdir(UPLOAD_DIR, { recursive: true });
-    await writeFile(path.join(UPLOAD_DIR, name), bytes);
-  } catch {
-    // No writable disk (for example on Vercel).
+    await ensureSchema();
+    await db().query("insert into uploads (name, content_type, data) values ($1, $2, $3)", [
+      name,
+      rule.types[ext],
+      bytes,
+    ]);
+  } catch (err) {
+    console.error("Upload failed:", err instanceof Error ? err.message : err);
     return json({ error: "upload_failed" }, 500);
   }
 
